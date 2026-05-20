@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapGrab — 4K Video &amp; Audio Downloader</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<canvas id="particleCanvas"></canvas>
+
+<!-- ===== NAVBAR ===== -->
+<nav>
+    <a href="#" class="nav-brand"><i class="fas fa-bolt"></i> SnapGrab</a>
+    <!-- BUG FIX #1: Added id="navLinks" -->
+    <ul class="nav-links" id="navLinks">
+        <li><a href="#"><i class="fas fa-home"></i> Home</a></li>
+        <li><a href="#"><i class="fas fa-cog"></i> How It Works</a></li>
+        <li><a href="#"><i class="fas fa-question-circle"></i> FAQ</a></li>
+    </ul>
+    <!-- BUG FIX #7: Use data-open attribute instead of style.display check -->
+    <button class="hamburger" id="menuBtn" onclick="toggleMenu()"><i class="fas fa-bars"></i></button>
+</nav>
+
+<!-- ===== HERO ===== -->
+<section class="hero">
+    <h1>SnapGrab</h1>
+    <p>Download videos &amp; audio from any platform — 4K, HD, or MP3</p>
+</section>
+
+<!-- ===== MAIN CARD ===== -->
+<section class="main-card">
+    <div class="input-group">
+        <input type="text" id="urlInput" placeholder="Paste video URL here (YouTube, TikTok, Instagram…)">
+        <button class="btn-grab" id="grabBtn" onclick="grabInfo()">
+            <i class="fas fa-search"></i> Grab
+        </button>
+    </div>
+
+    <!-- Platform badges -->
+    <div class="platforms" id="platformBadges">
+        <span class="platform-badge" data-platform="youtube"><i class="fab fa-youtube"></i> YouTube</span>
+        <span class="platform-badge" data-platform="instagram"><i class="fab fa-instagram"></i> Instagram</span>
+        <span class="platform-badge" data-platform="tiktok"><i class="fab fa-tiktok"></i> TikTok</span>
+        <span class="platform-badge" data-platform="twitter"><i class="fab fa-twitter"></i> Twitter</span>
+        <span class="platform-badge" data-platform="facebook"><i class="fab fa-facebook"></i> Facebook</span>
+        <span class="platform-badge" data-platform="pinterest"><i class="fab fa-pinterest"></i> Pinterest</span>
+        <span class="platform-badge" data-platform="reddit"><i class="fab fa-reddit"></i> Reddit</span>
+    </div>
+
+    <!-- Quality & format options -->
+    <div class="options-row">
+        <div class="option-box">
+            <label for="qualitySelect"><i class="fas fa-photo-video"></i> Quality</label>
+            <select id="qualitySelect">
+                <option value="2160">4K Ultra HD (2160p)</option>
+                <option value="1080" selected>Full HD (1080p)</option>
+                <option value="720">HD (720p)</option>
+                <option value="480">SD (480p)</option>
+                <option value="audio" id="audioOption">Audio Only (MP3)</option>
+            </select>
+        </div>
+        <div class="option-box">
+            <label for="formatSelect"><i class="fas fa-file-video"></i> Format</label>
+            <select id="formatSelect">
+                <option value="mp4">MP4 Video</option>
+                <option value="webm">WebM</option>
+                <option value="mp3">MP3 Audio</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Preview area -->
+    <div class="preview" id="previewArea">
+        <div class="preview-card">
+            <img class="preview-thumb" id="thumbImg" src="" alt="Thumbnail">
+            <div class="preview-info">
+                <h3 id="videoTitle">Video Title</h3>
+                <div class="meta">
+                    <span id="videoDuration"><i class="fas fa-clock"></i> --:--</span>
+                    <span id="videoPlatform"><i class="fas fa-globe"></i> --</span>
+                </div>
+            </div>
+        </div>
+        <!-- BUG FIX #8: Download button icon changes for audio mode -->
+        <button class="btn-download" id="downloadBtn" onclick="dlFile()">
+            <i class="fas fa-download" id="dlIcon"></i> Download Now
+        </button>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="progress-bar" id="progressBar">
+        <div class="progress-fill" id="progressFill"></div>
+    </div>
+</section>
+
+<!-- ===== FEATURES ===== -->
+<section class="features">
+    <div class="feature-card">
+        <i class="fas fa-tachometer-alt"></i>
+        <h3>Lightning Fast</h3>
+        <p>Multi-threaded downloads with yt-dlp engine for maximum speed on every platform.</p>
+    </div>
+    <div class="feature-card">
+        <i class="fas fa-headphones-alt"></i>
+        <h3>Audio Extraction</h3>
+        <p>Extract crystal-clear MP3 audio from any video using FFmpeg high-quality encoding.</p>
+    </div>
+    <div class="feature-card">
+        <i class="fas fa-shield-alt"></i>
+        <h3>Private &amp; Secure</h3>
+        <p>No tracking, no ads, no data stored. Everything runs locally on your machine.</p>
+    </div>
+    <div class="feature-card">
+        <i class="fas fa-expand-arrows-alt"></i>
+        <h3>Up to 4K</h3>
+        <p>Download in the highest resolution available — 4K, 1080p, 720p, or any quality you need.</p>
+    </div>
+</section>
+
+<footer>
+    &copy; 2024 SnapGrab — Free &amp; Open Source. For educational use only.
+</footer>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script src="script.js"></script>
+
+</body>
+</html>

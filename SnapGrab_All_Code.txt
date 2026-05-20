@@ -1,0 +1,1122 @@
+################################################################################
+#                                                                              #
+#   SNAPGRAB — ALL CODE IN ONE FILE                                           #
+#   4K Video & Audio Downloader                                               #
+#                                                                              #
+#   This file contains ALL project code:                                      #
+#   1. index.html   (Frontend — save as index.html)                           #
+#   2. app.py       (Backend  — save as app.py)                               #
+#   3. requirements.txt  (Dependencies — save as requirements.txt)             #
+#                                                                              #
+#   SETUP:                                                                     #
+#   1. Create a folder called "SnapGrab"                                      #
+#   2. Save each section below as its own file in that folder                 #
+#   3. Open terminal in that folder                                           #
+#   4. Run:  pip install -r requirements.txt                                  #
+#   5. Install FFmpeg from https://ffmpeg.org/download.html (for MP3 audio)   #
+#   6. Run:  python app.py                                                    #
+#   7. Open index.html in your browser                                        #
+#                                                                              #
+#   BUGS FIXED:                                                                #
+#   #1  Missing id="navLinks" on nav element (mobile menu crashed)            #
+#   #2  Audio download didn't send platform to backend                        #
+#   #3  No backend existed — created full Flask server                        #
+#   #4  Audio extraction not implemented — added FFmpegExtractAudio           #
+#   #5  Variable shadowing — renamed 'h' to 'dispHeader' in dlFile()         #
+#   #6  Audio/format not synced — added syncAudioMode() function             #
+#   #7  Mobile menu toggle broken — fixed with data-open attribute            #
+#   #8  Download icon wrong for audio — shows music icon now                  #
+#   #9  No CORS headers — added flask-cors                                    #
+#                                                                              #
+################################################################################
+
+
+################################################################################
+## FILE 1: index.html
+## Save this as: index.html
+################################################################################
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapGrab — 4K Video &amp; Audio Downloader</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        /* ===== RESET & BASE ===== */
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --primary: #6c5ce7;
+            --primary-light: #a29bfe;
+            --accent: #00cec9;
+            --accent-glow: rgba(0, 206, 201, 0.35);
+            --bg-dark: #0a0a1a;
+            --bg-card: #12122a;
+            --bg-input: #1a1a3e;
+            --text: #e8e8f0;
+            --text-muted: #8888aa;
+            --success: #00b894;
+            --error: #e17055;
+            --warning: #fdcb6e;
+            --radius: 14px;
+            --shadow: 0 8px 32px rgba(0,0,0,.45);
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-dark);
+            color: var(--text);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ===== PARTICLE CANVAS ===== */
+        #particleCanvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* ===== NAVBAR ===== */
+        nav {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 30px;
+            background: rgba(10, 10, 26, 0.85);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid rgba(108, 92, 231, 0.15);
+        }
+
+        .nav-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--accent);
+            text-decoration: none;
+        }
+        .nav-brand i { font-size: 1.7rem; }
+
+        /* BUG FIX #1: Added id="navLinks" so JS can find this element */
+        .nav-links {
+            list-style: none;
+            display: flex;
+            gap: 28px;
+        }
+        .nav-links a {
+            color: var(--text-muted);
+            text-decoration: none;
+            font-weight: 500;
+            transition: color .25s;
+        }
+        .nav-links a:hover { color: var(--accent); }
+
+        .hamburger {
+            display: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--text);
+            background: none;
+            border: none;
+        }
+
+        /* ===== HERO ===== */
+        .hero {
+            position: relative;
+            z-index: 1;
+            text-align: center;
+            padding: 80px 20px 30px;
+        }
+        .hero h1 {
+            font-size: 3rem;
+            font-weight: 900;
+            background: linear-gradient(135deg, var(--primary-light), var(--accent));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .hero p {
+            margin-top: 12px;
+            color: var(--text-muted);
+            font-size: 1.15rem;
+        }
+
+        /* ===== MAIN CARD ===== */
+        .main-card {
+            position: relative;
+            z-index: 1;
+            max-width: 720px;
+            margin: 30px auto;
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            padding: 36px 32px;
+            box-shadow: var(--shadow);
+            border: 1px solid rgba(108,92,231,.12);
+        }
+
+        /* Input group */
+        .input-group {
+            display: flex;
+            gap: 10px;
+        }
+        .input-group input {
+            flex: 1;
+            padding: 14px 18px;
+            border-radius: 10px;
+            border: 2px solid transparent;
+            background: var(--bg-input);
+            color: var(--text);
+            font-size: 1rem;
+            outline: none;
+            transition: border-color .3s, box-shadow .3s;
+        }
+        .input-group input::placeholder { color: var(--text-muted); }
+        .input-group input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(108,92,231,.25);
+        }
+
+        .btn-grab {
+            padding: 14px 28px;
+            border: none;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            color: #fff;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform .2s, box-shadow .3s;
+            white-space: nowrap;
+        }
+        .btn-grab:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 24px var(--accent-glow);
+        }
+        .btn-grab:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Platform badges */
+        .platforms {
+            margin-top: 16px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .platform-badge {
+            padding: 5px 14px;
+            border-radius: 20px;
+            font-size: .82rem;
+            font-weight: 600;
+            background: rgba(108,92,231,.12);
+            color: var(--primary-light);
+            border: 1px solid rgba(108,92,231,.2);
+            transition: all .3s;
+        }
+        .platform-badge.detected {
+            background: rgba(0,206,201,.15);
+            color: var(--accent);
+            border-color: var(--accent);
+            box-shadow: 0 0 12px var(--accent-glow);
+        }
+
+        /* Quality & format row */
+        .options-row {
+            margin-top: 22px;
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .option-box {
+            flex: 1;
+            min-width: 160px;
+        }
+        .option-box label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: .9rem;
+            color: var(--text-muted);
+        }
+        .option-box select {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 2px solid transparent;
+            background: var(--bg-input);
+            color: var(--text);
+            font-size: .95rem;
+            outline: none;
+            cursor: pointer;
+            transition: border-color .3s;
+        }
+        .option-box select:focus { border-color: var(--primary); }
+        .option-box select option { background: var(--bg-card); }
+
+        /* Preview area */
+        .preview {
+            margin-top: 28px;
+            display: none;
+        }
+        .preview.show { display: block; }
+        .preview-card {
+            display: flex;
+            gap: 20px;
+            align-items: flex-start;
+            background: var(--bg-input);
+            border-radius: 12px;
+            padding: 20px;
+        }
+        .preview-thumb {
+            width: 180px;
+            min-width: 180px;
+            border-radius: 10px;
+            object-fit: cover;
+        }
+        .preview-info h3 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            line-height: 1.4;
+        }
+        .preview-info .meta {
+            margin-top: 8px;
+            color: var(--text-muted);
+            font-size: .88rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+        .preview-info .meta span i { margin-right: 5px; }
+
+        .btn-download {
+            margin-top: 18px;
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: transform .2s, box-shadow .3s;
+            background: linear-gradient(135deg, var(--success), #00a884);
+        }
+        .btn-download:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,184,148,.35);
+        }
+        .btn-download:disabled {
+            opacity: .5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Progress bar */
+        .progress-bar {
+            margin-top: 14px;
+            height: 6px;
+            border-radius: 3px;
+            background: var(--bg-input);
+            overflow: hidden;
+            display: none;
+        }
+        .progress-bar.show { display: block; }
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 3px;
+            background: linear-gradient(90deg, var(--primary), var(--accent));
+            transition: width .4s;
+        }
+
+        /* Toast */
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .toast {
+            padding: 14px 22px;
+            border-radius: 10px;
+            font-size: .92rem;
+            font-weight: 600;
+            color: #fff;
+            animation: slideIn .35s ease-out;
+            box-shadow: 0 6px 20px rgba(0,0,0,.4);
+            max-width: 360px;
+        }
+        .toast.success { background: var(--success); }
+        .toast.error { background: var(--error); }
+        .toast.info { background: var(--primary); }
+        @keyframes slideIn {
+            from { transform: translateX(120%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* Features section */
+        .features {
+            position: relative;
+            z-index: 1;
+            max-width: 960px;
+            margin: 60px auto 40px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 24px;
+            padding: 0 20px;
+        }
+        .feature-card {
+            background: var(--bg-card);
+            border-radius: var(--radius);
+            padding: 28px 24px;
+            border: 1px solid rgba(108,92,231,.1);
+            transition: transform .3s, box-shadow .3s;
+        }
+        .feature-card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 12px 36px rgba(0,206,201,.15);
+        }
+        .feature-card i {
+            font-size: 2rem;
+            color: var(--accent);
+            margin-bottom: 14px;
+        }
+        .feature-card h3 {
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+        }
+        .feature-card p {
+            color: var(--text-muted);
+            font-size: .9rem;
+            line-height: 1.5;
+        }
+
+        /* Footer */
+        footer {
+            position: relative;
+            z-index: 1;
+            text-align: center;
+            padding: 30px 20px;
+            color: var(--text-muted);
+            font-size: .85rem;
+            border-top: 1px solid rgba(108,92,231,.08);
+        }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 640px) {
+            .hero h1 { font-size: 2rem; }
+            .input-group { flex-direction: column; }
+            .btn-grab { width: 100%; }
+            .preview-card { flex-direction: column; }
+            .preview-thumb { width: 100%; min-width: unset; }
+            .nav-links {
+                display: none;
+                position: absolute;
+                top: 60px;
+                right: 16px;
+                flex-direction: column;
+                background: var(--bg-card);
+                padding: 18px 24px;
+                border-radius: 10px;
+                gap: 16px;
+                box-shadow: var(--shadow);
+            }
+            .nav-links.open { display: flex; }
+            .hamburger { display: block; }
+            .options-row { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="particleCanvas"></canvas>
+
+<!-- ===== NAVBAR ===== -->
+<nav>
+    <a href="#" class="nav-brand"><i class="fas fa-bolt"></i> SnapGrab</a>
+    <!-- BUG FIX #1: Added id="navLinks" -->
+    <ul class="nav-links" id="navLinks">
+        <li><a href="#"><i class="fas fa-home"></i> Home</a></li>
+        <li><a href="#"><i class="fas fa-cog"></i> How It Works</a></li>
+        <li><a href="#"><i class="fas fa-question-circle"></i> FAQ</a></li>
+    </ul>
+    <!-- BUG FIX #7: Use data-open attribute instead of style.display check -->
+    <button class="hamburger" id="menuBtn" onclick="toggleMenu()"><i class="fas fa-bars"></i></button>
+</nav>
+
+<!-- ===== HERO ===== -->
+<section class="hero">
+    <h1>SnapGrab</h1>
+    <p>Download videos &amp; audio from any platform — 4K, HD, or MP3</p>
+</section>
+
+<!-- ===== MAIN CARD ===== -->
+<section class="main-card">
+    <div class="input-group">
+        <input type="text" id="urlInput" placeholder="Paste video URL here (YouTube, TikTok, Instagram…)">
+        <button class="btn-grab" id="grabBtn" onclick="grabInfo()">
+            <i class="fas fa-search"></i> Grab
+        </button>
+    </div>
+
+    <!-- Platform badges -->
+    <div class="platforms" id="platformBadges">
+        <span class="platform-badge" data-platform="youtube"><i class="fab fa-youtube"></i> YouTube</span>
+        <span class="platform-badge" data-platform="instagram"><i class="fab fa-instagram"></i> Instagram</span>
+        <span class="platform-badge" data-platform="tiktok"><i class="fab fa-tiktok"></i> TikTok</span>
+        <span class="platform-badge" data-platform="twitter"><i class="fab fa-twitter"></i> Twitter</span>
+        <span class="platform-badge" data-platform="facebook"><i class="fab fa-facebook"></i> Facebook</span>
+        <span class="platform-badge" data-platform="pinterest"><i class="fab fa-pinterest"></i> Pinterest</span>
+        <span class="platform-badge" data-platform="reddit"><i class="fab fa-reddit"></i> Reddit</span>
+    </div>
+
+    <!-- Quality & format options -->
+    <div class="options-row">
+        <div class="option-box">
+            <label><i class="fas fa-photo-video"></i> Quality</label>
+            <select id="qualitySelect">
+                <option value="2160">4K Ultra HD (2160p)</option>
+                <option value="1080" selected>Full HD (1080p)</option>
+                <option value="720">HD (720p)</option>
+                <option value="480">SD (480p)</option>
+                <option value="audio" id="audioOption">Audio Only (MP3)</option>
+            </select>
+        </div>
+        <div class="option-box">
+            <label><i class="fas fa-file-video"></i> Format</label>
+            <select id="formatSelect">
+                <option value="mp4">MP4 Video</option>
+                <option value="webm">WebM</option>
+                <option value="mp3">MP3 Audio</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Preview area -->
+    <div class="preview" id="previewArea">
+        <div class="preview-card">
+            <img class="preview-thumb" id="thumbImg" src="" alt="Thumbnail">
+            <div class="preview-info">
+                <h3 id="videoTitle">Video Title</h3>
+                <div class="meta">
+                    <span id="videoDuration"><i class="fas fa-clock"></i> --:--</span>
+                    <span id="videoPlatform"><i class="fas fa-globe"></i> --</span>
+                </div>
+            </div>
+        </div>
+        <!-- BUG FIX #8: Download button icon changes for audio mode -->
+        <button class="btn-download" id="downloadBtn" onclick="dlFile()">
+            <i class="fas fa-download" id="dlIcon"></i> Download Now
+        </button>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="progress-bar" id="progressBar">
+        <div class="progress-fill" id="progressFill"></div>
+    </div>
+</section>
+
+<!-- ===== FEATURES ===== -->
+<section class="features">
+    <div class="feature-card">
+        <i class="fas fa-tachometer-alt"></i>
+        <h3>Lightning Fast</h3>
+        <p>Multi-threaded downloads with yt-dlp engine for maximum speed on every platform.</p>
+    </div>
+    <div class="feature-card">
+        <i class="fas fa-headphones-alt"></i>
+        <h3>Audio Extraction</h3>
+        <p>Extract crystal-clear MP3 audio from any video using FFmpeg high-quality encoding.</p>
+    </div>
+    <div class="feature-card">
+        <i class="fas fa-shield-alt"></i>
+        <h3>Private &amp; Secure</h3>
+        <p>No tracking, no ads, no data stored. Everything runs locally on your machine.</p>
+    </div>
+    <div class="feature-card">
+        <i class="fas fa-expand-arrows-alt"></i>
+        <h3>Up to 4K</h3>
+        <p>Download in the highest resolution available — 4K, 1080p, 720p, or any quality you need.</p>
+    </div>
+</section>
+
+<footer>
+    &copy; 2024 SnapGrab — Free &amp; Open Source. For educational use only.
+</footer>
+
+<!-- Toast container -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+/* ============================
+   SnapGrab Frontend — BUG-FIXED
+   ============================ */
+
+const API = "http://localhost:5000";
+
+// ===== TOAST SYSTEM =====
+function toast(msg, type = "info") {
+    const c = document.getElementById("toastContainer");
+    const t = document.createElement("div");
+    t.className = "toast " + type;
+    t.textContent = msg;
+    c.appendChild(t);
+    setTimeout(() => { t.style.opacity = "0"; t.style.transition = "opacity .3s"; }, 3000);
+    setTimeout(() => t.remove(), 3400);
+}
+
+// ===== BUG FIX #7: Mobile menu toggle — use data-open attribute =====
+function toggleMenu() {
+    const nav = document.getElementById("navLinks");
+    // Instead of checking style.display (which is empty on first click),
+    // use a data attribute to track state
+    const isOpen = nav.getAttribute("data-open") === "true";
+    if (isOpen) {
+        nav.classList.remove("open");
+        nav.setAttribute("data-open", "false");
+    } else {
+        nav.classList.add("open");
+        nav.setAttribute("data-open", "true");
+    }
+}
+
+// ===== PLATFORM DETECTION =====
+const PLATFORMS = {
+    youtube:   /(?:youtube\.com|youtu\.be)/i,
+    instagram: /instagram\.com/i,
+    tiktok:    /tiktok\.com/i,
+    twitter:   /(?:twitter\.com|x\.com)/i,
+    facebook:  /facebook\.com/i,
+    pinterest: /pinterest\.com/i,
+    reddit:    /reddit\.com/i
+};
+
+let currentPlatform = null;
+
+function detectPlatform(url) {
+    for (const [name, regex] of Object.entries(PLATFORMS)) {
+        if (regex.test(url)) return name;
+    }
+    return null;
+}
+
+function highlightPlatform(name) {
+    document.querySelectorAll(".platform-badge").forEach(b => b.classList.remove("detected"));
+    if (name) {
+        const badge = document.querySelector(`.platform-badge[data-platform="${name}"]`);
+        if (badge) badge.classList.add("detected");
+    }
+}
+
+// Listen for URL input changes
+document.getElementById("urlInput").addEventListener("input", function () {
+    currentPlatform = detectPlatform(this.value);
+    highlightPlatform(currentPlatform);
+});
+
+// ===== BUG FIX #6: Sync audio mode — lock format to MP3 when "Audio Only" selected =====
+const qualitySelect = document.getElementById("qualitySelect");
+const formatSelect = document.getElementById("formatSelect");
+const audioOption = document.getElementById("audioOption");
+const dlIcon = document.getElementById("dlIcon");
+
+function syncAudioMode() {
+    const isAudio = qualitySelect.value === "audio";
+    if (isAudio) {
+        // Force format to MP3 and disable video formats
+        formatSelect.value = "mp3";
+        formatSelect.disabled = true;
+        // BUG FIX #8: Change download icon to music icon in audio mode
+        dlIcon.className = "fas fa-music";
+    } else {
+        formatSelect.disabled = false;
+        if (formatSelect.value === "mp3") {
+            formatSelect.value = "mp4";
+        }
+        dlIcon.className = "fas fa-download";
+    }
+}
+
+qualitySelect.addEventListener("change", syncAudioMode);
+formatSelect.addEventListener("change", function () {
+    if (this.value === "mp3") {
+        qualitySelect.value = "audio";
+        syncAudioMode();
+    }
+});
+
+// ===== GRAB VIDEO INFO =====
+async function grabInfo() {
+    const url = document.getElementById("urlInput").value.trim();
+    if (!url) return toast("Please paste a video URL first.", "error");
+
+    currentPlatform = detectPlatform(url);
+    highlightPlatform(currentPlatform);
+
+    const grabBtn = document.getElementById("grabBtn");
+    grabBtn.disabled = true;
+    grabBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Fetching…';
+
+    try {
+        const res = await fetch(API + "/api/grab", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url, platform: currentPlatform })
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to grab video info.");
+
+        // Show preview
+        document.getElementById("thumbImg").src = data.thumbnail || "";
+        document.getElementById("videoTitle").textContent = data.title || "Untitled Video";
+        document.getElementById("videoDuration").innerHTML = '<i class="fas fa-clock"></i> ' + (data.duration || "--:--");
+        document.getElementById("videoPlatform").innerHTML = '<i class="fas fa-globe"></i> ' + (data.platform || currentPlatform || "Unknown");
+        document.getElementById("previewArea").classList.add("show");
+
+        toast("Video found! Select quality and hit Download.", "success");
+    } catch (err) {
+        toast(err.message, "error");
+    } finally {
+        grabBtn.disabled = false;
+        grabBtn.innerHTML = '<i class="fas fa-search"></i> Grab';
+    }
+}
+
+// ===== DOWNLOAD FILE =====
+async function dlFile() {
+    const url = document.getElementById("urlInput").value.trim();
+    if (!url) return toast("No URL — paste a link first.", "error");
+
+    const quality = qualitySelect.value;
+    const format = formatSelect.value;
+    const isAudio = quality === "audio";
+
+    const downloadBtn = document.getElementById("downloadBtn");
+    downloadBtn.disabled = true;
+    downloadBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Preparing…';
+
+    const progressBar = document.getElementById("progressBar");
+    const progressFill = document.getElementById("progressFill");
+    progressBar.classList.add("show");
+    progressFill.style.width = "15%";
+
+    try {
+        // BUG FIX #2 & #5: Send platform and use clear variable names
+        const res = await fetch(API + "/api/download", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                url,
+                quality: isAudio ? "best" : quality,
+                format: isAudio ? "mp3" : format,
+                audio_only: isAudio,
+                platform: currentPlatform   // BUG FIX #2: platform was missing before
+            })
+        });
+
+        progressFill.style.width = "60%";
+
+        if (!res.ok) {
+            const errData = await res.json();
+            throw new Error(errData.error || "Download failed on server.");
+        }
+
+        // BUG FIX #5: Renamed shadowed variable 'h' to 'dispHeader'
+        const dispHeader = res.headers.get("Content-Disposition");
+        let filename = "download." + (isAudio ? "mp3" : format);
+        if (dispHeader) {
+            const match = dispHeader.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
+            if (match && match[1]) {
+                filename = match[1].replace(/['"]/g, "");
+            }
+        }
+
+        const blob = await res.blob();
+        progressFill.style.width = "100%";
+
+        // Trigger browser download
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(a.href);
+
+        toast("Download complete! Check your files.", "success");
+    } catch (err) {
+        toast(err.message, "error");
+    } finally {
+        downloadBtn.disabled = false;
+        downloadBtn.innerHTML = '<i class="fas fa-download" id="dlIcon"></i> Download Now';
+        syncAudioMode(); // restore correct icon
+        setTimeout(() => {
+            progressBar.classList.remove("show");
+            progressFill.style.width = "0%";
+        }, 1200);
+    }
+}
+
+// ===== PARTICLE ANIMATION =====
+(function () {
+    const canvas = document.getElementById("particleCanvas");
+    const ctx = canvas.getContext("2d");
+    let particles = [];
+    const PARTICLE_COUNT = 60;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    class Particle {
+        constructor() {
+            this.reset();
+        }
+        reset() {
+            this.x = Math.random() * canvas.width;
+            this.y = Math.random() * canvas.height;
+            this.r = Math.random() * 2 + 0.5;
+            this.dx = (Math.random() - 0.5) * 0.6;
+            this.dy = (Math.random() - 0.5) * 0.6;
+            this.alpha = Math.random() * 0.5 + 0.1;
+        }
+        update() {
+            this.x += this.dx;
+            this.y += this.dy;
+            if (this.x < 0 || this.x > canvas.width) this.dx *= -1;
+            if (this.y < 0 || this.y > canvas.height) this.dy *= -1;
+        }
+        draw() {
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(0, 206, 201, ${this.alpha})`;
+            ctx.fill();
+        }
+    }
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) particles.push(new Particle());
+
+    function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => { p.update(); p.draw(); });
+
+        // Draw lines between close particles
+        for (let i = 0; i < particles.length; i++) {
+            for (let j = i + 1; j < particles.length; j++) {
+                const dx = particles[i].x - particles[j].x;
+                const dy = particles[i].y - particles[j].y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < 140) {
+                    ctx.beginPath();
+                    ctx.moveTo(particles[i].x, particles[i].y);
+                    ctx.lineTo(particles[j].x, particles[j].y);
+                    ctx.strokeStyle = `rgba(108, 92, 231, ${0.15 * (1 - dist / 140)})`;
+                    ctx.lineWidth = 0.5;
+                    ctx.stroke();
+                }
+            }
+        }
+        requestAnimationFrame(animate);
+    }
+    animate();
+})();
+</script>
+
+</body>
+</html>
+
+
+################################################################################
+## FILE 2: app.py
+## Save this as: app.py
+################################################################################
+
+"""
+SnapGrab Backend — Flask + yt-dlp + FFmpeg
+===========================================
+Run:  pip install -r requirements.txt
+      python app.py
+"""
+
+import os
+import re
+import shutil
+import tempfile
+import uuid
+from pathlib import Path
+
+from flask import Flask, request, jsonify, send_file
+from flask_cors import CORS
+
+app = Flask(__name__)
+CORS(app, origins="*")  # BUG FIX #9: Allow cross-origin from frontend
+
+DOWNLOAD_DIR = Path(tempfile.gettempdir()) / "snapgrab_downloads"
+DOWNLOAD_DIR.mkdir(exist_ok=True)
+
+# Check FFmpeg availability (needed for audio extraction)
+FFMPEG_AVAILABLE = shutil.which("ffmpeg") is not None
+if not FFMPEG_AVAILABLE:
+    print("WARNING: FFmpeg not found! Audio-only (MP3) downloads will NOT work.")
+    print("Install FFmpeg: https://ffmpeg.org/download.html")
+
+
+# --- Platform Detection (mirrors frontend) ---
+PLATFORM_PATTERNS = {
+    "youtube":   r"(?:youtube\.com|youtu\.be)",
+    "instagram": r"instagram\.com",
+    "tiktok":    r"tiktok\.com",
+    "twitter":   r"(?:twitter\.com|x\.com)",
+    "facebook":  r"facebook\.com",
+    "pinterest": r"pinterest\.com",
+    "reddit":    r"reddit\.com",
+}
+
+def detect_platform(url):
+    for name, pattern in PLATFORM_PATTERNS.items():
+        if re.search(pattern, url, re.IGNORECASE):
+            return name
+    return None
+
+
+# --- Build yt-dlp Options ---
+def build_ytdlp_options(url, quality, fmt, audio_only, platform, output_path):
+    """Build yt-dlp options dict based on user's quality/format selection."""
+    job_id = str(uuid.uuid4())[:8]
+    outtmpl = str(output_path / f"%(title).80s_{job_id}.%(ext)s")
+
+    opts = {
+        "outtmpl": outtmpl,
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+    }
+
+    # Add deno path if available (needed for some YouTube extraction)
+    deno_path = shutil.which("deno")
+    if deno_path:
+        opts["deno_path"] = deno_path
+
+    # ---- BUG FIX #4: Audio extraction with FFmpeg ----
+    if audio_only:
+        if not FFMPEG_AVAILABLE:
+            raise RuntimeError(
+                "FFmpeg is not installed. Audio extraction requires FFmpeg.\n"
+                "Install it from https://ffmpeg.org/download.html"
+            )
+        opts["format"] = "bestaudio/best"
+        opts["postprocessors"] = [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "320",   # High-quality 320kbps MP3
+        }]
+        opts["prefer_ffmpeg"] = True
+        return opts
+
+    # ---- Video download ----
+    # Map quality to yt-dlp format string
+    quality_map = {
+        "2160": "bestvideo[height<=2160]+bestaudio/best[height<=2160]/best",
+        "1080": "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
+        "720":  "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+        "480":  "bestvideo[height<=480]+bestaudio/best[height<=480]/best",
+        "best": "bestvideo+bestaudio/best",
+    }
+    fmt_string = quality_map.get(quality, quality_map["1080"])
+
+    # If user wants MP4 specifically
+    if fmt == "mp4":
+        fmt_string += "[ext=mp4]"
+    elif fmt == "webm":
+        fmt_string += "[ext=webm]"
+
+    opts["format"] = fmt_string
+
+    # Merge to mp4 if needed (requires FFmpeg)
+    if fmt == "mp4" and FFMPEG_AVAILABLE:
+        opts["merge_output_format"] = "mp4"
+
+    return opts
+
+
+# --- API: Status ---
+@app.route("/api/status", methods=["GET"])
+def status():
+    return jsonify({
+        "status": "running",
+        "ffmpeg": FFMPEG_AVAILABLE,
+        "download_dir": str(DOWNLOAD_DIR),
+    })
+
+
+# --- API: Grab Video Info ---
+@app.route("/api/grab", methods=["POST"])
+def grab():
+    data = request.get_json(force=True)
+    url = data.get("url", "").strip()
+    platform = data.get("platform") or detect_platform(url)
+
+    if not url:
+        return jsonify({"error": "No URL provided."}), 400
+
+    try:
+        import yt_dlp
+
+        opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "skip_download": True,
+        }
+        deno_path = shutil.which("deno")
+        if deno_path:
+            opts["deno_path"] = deno_path
+
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+
+        return jsonify({
+            "title": info.get("title", "Untitled"),
+            "thumbnail": info.get("thumbnail", ""),
+            "duration": _format_duration(info.get("duration")),
+            "platform": platform or detect_platform(url) or "unknown",
+            "webpage_url": info.get("webpage_url", url),
+            "formats_available": len(info.get("formats", [])),
+        })
+
+    except Exception as e:
+        return jsonify({"error": f"Could not fetch video info: {str(e)}"}), 500
+
+
+# --- API: Download ---
+@app.route("/api/download", methods=["POST"])
+def download():
+    data = request.get_json(force=True)
+    url = data.get("url", "").strip()
+    quality = data.get("quality", "1080")
+    fmt = data.get("format", "mp4")
+    audio_only = data.get("audio_only", False)
+    platform = data.get("platform") or detect_platform(url)
+
+    if not url:
+        return jsonify({"error": "No URL provided."}), 400
+
+    try:
+        import yt_dlp
+
+        opts = build_ytdlp_options(url, quality, fmt, audio_only, platform, DOWNLOAD_DIR)
+
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+
+        # Find the downloaded file
+        if audio_only and "requested_downloads" in info:
+            # After FFmpeg extraction, the file path is in requested_downloads
+            filepath = info["requested_downloads"][0]["filepath"]
+        elif info.get("_filename"):
+            filepath = info["_filename"]
+        elif "requested_downloads" in info:
+            filepath = info["requested_downloads"][0]["filepath"]
+        else:
+            # Fallback: search download directory for recent files
+            files = sorted(DOWNLOAD_DIR.glob("*"), key=os.path.getmtime, reverse=True)
+            if not files:
+                return jsonify({"error": "Download completed but file not found."}), 500
+            filepath = str(files[0])
+
+        if not os.path.exists(filepath):
+            return jsonify({"error": "File not found after download."}), 500
+
+        filename = os.path.basename(filepath)
+        mimetype = "audio/mpeg" if filepath.endswith(".mp3") else "video/mp4"
+
+        return send_file(
+            filepath,
+            as_attachment=True,
+            download_name=filename,
+            mimetype=mimetype,
+        )
+
+    except RuntimeError as e:
+        # Known issue (e.g., FFmpeg missing)
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": f"Download failed: {str(e)}"}), 500
+
+
+# --- Helpers ---
+def _format_duration(seconds):
+    """Convert seconds to MM:SS or HH:MM:SS string."""
+    if not seconds:
+        return "--:--"
+    try:
+        s = int(seconds)
+        h, remainder = divmod(s, 3600)
+        m, sec = divmod(remainder, 60)
+        if h:
+            return f"{h}:{m:02d}:{sec:02d}"
+        return f"{m}:{sec:02d}"
+    except (ValueError, TypeError):
+        return "--:--"
+
+
+# --- Cleanup old files on startup ---
+def cleanup_old_files():
+    """Remove files older than 1 hour from download directory."""
+    import time
+    now = time.time()
+    for f in DOWNLOAD_DIR.iterdir():
+        if f.is_file() and (now - f.stat().st_mtime) > 3600:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+
+
+# --- Main ---
+if __name__ == "__main__":
+    cleanup_old_files()
+    print("\nSnapGrab Backend running at http://localhost:5000")
+    print(f"Downloads saved to: {DOWNLOAD_DIR}")
+    print(f"FFmpeg audio extraction: {'Available' if FFMPEG_AVAILABLE else 'NOT FOUND'}")
+    print()
+    app.run(host="0.0.0.0", port=5000, debug=True)
+
+
+################################################################################
+## FILE 3: requirements.txt
+## Save this as: requirements.txt
+################################################################################
+
+flask>=3.0.0
+flask-cors>=4.0.0
+yt-dlp>=2024.1.0
+
+
+################################################################################
+## END OF ALL CODE
+################################################################################

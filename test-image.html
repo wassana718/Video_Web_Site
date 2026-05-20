@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapGrab — Static Image Test</title>
+    <style>
+        * { margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #1e1e3c 0%, #2d2d5c 100%);
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            text-align: center;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 8px 32px rgba(0, 206, 201, 0.1);
+        }
+        h1 {
+            margin-bottom: 20px;
+            color: #00cec9;
+        }
+        .test-box {
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid #00cec9;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        img {
+            max-width: 100%;
+            max-height: 400px;
+            border-radius: 5px;
+            box-shadow: 0 4px 12px rgba(0, 206, 201, 0.2);
+        }
+        .status {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+        .status.success {
+            background: rgba(0, 206, 201, 0.2);
+            border: 1px solid #00cec9;
+            color: #00ff88;
+        }
+        .status.error {
+            background: rgba(255, 0, 0, 0.2);
+            border: 1px solid #ff0000;
+            color: #ff6666;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>✓ SnapGrab Static Image Test</h1>
+    <p>Testing if static files are served correctly from /public/cover/</p>
+    
+    <div class="test-box">
+        <p><strong>Test Image from /public/cover/test.jpg:</strong></p>
+        <img id="testImg" src="/public/cover/test.jpg" alt="Test Image from Public Folder">
+        <div class="status" id="status">Loading...</div>
+    </div>
+
+    <div class="test-box">
+        <h3>Test Result:</h3>
+        <p id="result">Checking image load status...</p>
+    </div>
+</div>
+
+<script>
+    const img = document.getElementById('testImg');
+    const status = document.getElementById('status');
+    const result = document.getElementById('result');
+
+    img.onload = function() {
+        status.className = 'status success';
+        status.textContent = '✓ Image loaded successfully! (5.7 KB)';
+        result.innerHTML = '<strong style="color: #00ff88;">✓ Static file serving working correctly!</strong><br>The /public/cover/test.jpg file is being served properly.';
+    };
+
+    img.onerror = function() {
+        status.className = 'status error';
+        status.textContent = '✗ Failed to load image';
+        result.innerHTML = '<strong style="color: #ff6666;">✗ Error: Image failed to load</strong><br>Check:<br>1. Is the Flask server running?<br>2. Is /public/cover/test.jpg created?<br>3. Is the /public route registered in Flask?';
+    };
+
+    // Timeout check
+    setTimeout(() => {
+        if (img.complete && img.naturalHeight === 0) {
+            img.onerror();
+        }
+    }, 5000);
+</script>
+
+</body>
+</html>
